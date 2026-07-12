@@ -1,0 +1,8 @@
+# Go binary
+/grocery-list
+
+# Node
+web/node_modules/
+
+# TypeScript build output
+web/public/app.js

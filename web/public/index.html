@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grocery List</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #FDFCF7;
+      --ink: #2B2A26;
+      --rule: #C9DCE8;
+      --margin: #E8544F;
+      --graphite: #8D8A80;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #262B27;
+        --ink: #EDEAE0;
+        --rule: rgba(237, 234, 224, 0.16);
+        --margin: #D07A70;
+        --graphite: #9BA096;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Karla", system-ui, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    main {
+      width: 100%;
+      max-width: 480px;
+      padding: 1.25rem 1rem 7rem;
+    }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 0.25rem;
+    }
+    h1 {
+      font-family: "Caveat", cursive;
+      font-size: 2.2rem;
+      font-weight: 600;
+      margin: 0;
+    }
+    #clear-btn {
+      font-family: inherit;
+      font-size: 0.85rem;
+      padding: 0.4rem 0;
+      border: none;
+      background: none;
+      color: var(--graphite);
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    #clear-btn:hover, #clear-btn:focus-visible { color: var(--margin); }
+    #status {
+      min-height: 1.1rem;
+      margin: 0 0 0.25rem;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+    #status.error { color: var(--margin); }
+
+    .pad { position: relative; }
+    .pad::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 56px;
+      width: 1px;
+      background: var(--margin);
+      opacity: 0.7;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      min-height: 3.25rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    li.empty {
+      justify-content: center;
+      font-family: "Caveat", cursive;
+      font-size: 1.35rem;
+      color: var(--graphite);
+      border-bottom: none;
+      padding: 1.25rem 0 1.25rem 56px;
+    }
+    .circle {
+      flex-shrink: 0;
+      width: 44px;
+      height: 44px;
+      margin-left: 6px;
+      padding: 0;
+      border: none;
+      background: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: transparent;
+      font-size: 1rem;
+      line-height: 1;
+    }
+    .circle::before {
+      content: "✓";
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border: 1.5px solid var(--graphite);
+      border-radius: 50%;
+      color: transparent;
+      transition: background 0.15s, color 0.15s;
+    }
+    .circle.checked::before {
+      background: var(--graphite);
+      color: var(--paper);
+    }
+    .item-text {
+      flex: 1;
+      font-size: 1.1rem;
+      padding: 0.75rem 0;
+      cursor: pointer;
+      word-break: break-word;
+    }
+    #checked-section h2 {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--graphite);
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      margin: 0;
+      padding: 1.5rem 0 0.4rem 70px;
+      border-top: 1px dashed var(--graphite);
+      margin-top: 1.5rem;
+    }
+    #checked-list li { opacity: 0.55; }
+    #checked-list .item-text { text-decoration: line-through; }
+
+    .hint {
+      text-align: center;
+      color: var(--graphite);
+      font-size: 0.8rem;
+      margin-top: 1.25rem;
+    }
+    form {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+      padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+      background: var(--paper);
+      border-top: 1px dashed var(--graphite);
+    }
+    form input {
+      flex: 1;
+      max-width: 360px;
+      font-family: inherit;
+      font-size: 1.05rem;
+      padding: 0.6rem 0.25rem;
+      border: none;
+      border-bottom: 1.5px solid var(--rule);
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink);
+    }
+    form input:focus {
+      outline: none;
+      border-bottom-color: var(--graphite);
+    }
+    form input::placeholder { color: var(--graphite); }
+    form button {
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 0.6rem 1.4rem;
+      border: none;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--paper);
+      cursor: pointer;
+    }
+    :focus-visible {
+      outline: 2px solid var(--margin);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Groceries</h1>
+      <button id="clear-btn" type="button">Start fresh</button>
+    </header>
+    <p id="status"></p>
+    <div class="pad">
+      <ul id="list"></ul>
+      <section id="checked-section" hidden>
+        <h2>In the cart</h2>
+        <ul id="checked-list"></ul>
+      </section>
+    </div>
+    <p class="hint">Tap the circle to check an item off, or tap its name to edit it.</p>
+    <form id="add-form">
+      <input id="item-input" type="text" placeholder="Add an item…" autocomplete="off" enterkeyhint="done">
+      <button type="submit">Add</button>
+    </form>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
