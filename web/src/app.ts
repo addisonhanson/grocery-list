@@ -9,6 +9,7 @@ const checkedSectionEl = document.getElementById("checked-section") as HTMLEleme
 const formEl = document.getElementById("add-form") as HTMLFormElement;
 const inputEl = document.getElementById("item-input") as HTMLInputElement;
 const statusEl = document.getElementById("status") as HTMLParagraphElement;
+const countEl = document.getElementById("count") as HTMLParagraphElement;
 const clearBtn = document.getElementById("clear-btn") as HTMLButtonElement;
 
 const POLL_INTERVAL_MS = 5000;
@@ -72,6 +73,9 @@ function makeRow(item: Item, index: number): HTMLLIElement {
 
   const toggle = document.createElement("button");
   toggle.className = item.checked ? "circle checked" : "circle";
+  toggle.innerHTML =
+    '<span class="ring"><svg viewBox="0 0 16 16" aria-hidden="true">' +
+    '<path d="M3 8.5 6.5 12 13 4.5"/></svg></span>';
   toggle.setAttribute(
     "aria-label",
     item.checked
@@ -96,12 +100,22 @@ function render(items: Item[]): void {
   const active = items.filter((it) => !it.checked);
   const checked = items.filter((it) => it.checked);
 
+  if (items.length === 0) {
+    countEl.textContent = "";
+  } else if (active.length === 0) {
+    countEl.textContent = "All in the cart";
+  } else {
+    countEl.textContent =
+      active.length === 1 ? "1 to get" : `${active.length} to get`;
+  }
+  clearBtn.hidden = items.length === 0;
+
   if (active.length === 0) {
     const empty = document.createElement("li");
     empty.className = "empty";
     empty.textContent =
       items.length === 0
-        ? "Nothing to buy — add something below"
+        ? "Nothing to buy yet — add your first item below"
         : "All set — everything's in the cart";
     listEl.appendChild(empty);
   }

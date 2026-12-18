@@ -6,3 +6,6 @@ web/node_modules/
 
 # TypeScript build output
 web/public/app.js
+
+# Claude Code settings
+.claude/
