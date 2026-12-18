@@ -53,13 +53,14 @@ func (s *server) listItemsHandler(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createItemHandler(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Item string `json:"item"`
+		Item  string `json:"item"`
+		Aisle string `json:"aisle"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Item == "" {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
-	if err := s.store.Add(body.Item); err != nil {
+	if err := s.store.Add(body.Item, body.Aisle); err != nil {
 		writeStoreError(w, err)
 		return
 	}

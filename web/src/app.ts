@@ -48,12 +48,14 @@ const checkedSectionEl = byId("checked-section");
 const formEl = byId<HTMLFormElement>("add-form");
 const inputEl = byId<HTMLInputElement>("item-input");
 const statusEl = byId("status");
+const toastEl = byId("toast");
 const countEl = byId("count");
 const printDateEl = byId("print-date");
 const addStaplesBtn = byId<HTMLButtonElement>("add-staples-btn");
 const printBtn = byId<HTMLButtonElement>("print-btn");
 const clearBtn = byId<HTMLButtonElement>("clear-btn");
 const pasteBtn = byId<HTMLButtonElement>("paste-btn");
+const pasteStaplesBtn = byId<HTMLButtonElement>("paste-staples-btn");
 const pasteDialog = byId<HTMLDialogElement>("paste-dialog");
 const pasteForm = byId<HTMLFormElement>("paste-form");
 const pasteText = byId<HTMLTextAreaElement>("paste-text");
@@ -74,6 +76,11 @@ const LIST_TITLE = titleEl.textContent;
 const POLL_INTERVAL_MS = 5000;
 // Long enough to see the check mark land before the item moves to the cart.
 const CHECK_PAUSE_MS = 350;
+const TOAST_MS = 2500;
+/** How far a swiped row slides; matches the width of .action in the CSS. */
+const SWIPE_PX = 112;
+/** Movement before a touch counts as a swipe rather than a tap. */
+const SWIPE_START_PX = 10;
 
 /** The lists as last drawn, so polling doesn't redraw when nothing changed. */
 let drawn = "";
@@ -81,6 +88,15 @@ let drawn = "";
 let editing = "";
 /** Names still to get, so pasted lists can skip them. */
 let onList = new Set<string>();
+/** Names saved as staples. */
+let stapleNames = new Set<string>();
+/** The row swiped open, if any. */
+let openRow: HTMLElement | null = null;
+/** True during a swipe, when redrawing would pull the row away. */
+let swiping = false;
+/** Which list the paste dialog adds to. */
+let pasteView: View = "week";
+let toastTimer = 0;
 
 function currentView(): View {
   return location.hash === "#staples" ? "staples" : "week";
@@ -167,17 +183,150 @@ function makeCheckbox(item: Item): HTMLButtonElement {
   return button;
 }
 
+function showToast(message: string): void {
+  toastEl.textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.textContent = ""), TOAST_MS);
+}
+
+async function addToStaples(item: Item): Promise<void> {
+  await send("POST", "/staples", { item: item.item, aisle: item.aisle });
+  showToast(`Added ${item.item} to staples`);
+}
+
+/**
+ * Shows a row swiped right (positive) or left, or 0 for closed. The CSS moves
+ * the row aside for a right swipe, and brings Delete in over it for a left one.
+ */
+function slideRow(li: HTMLElement, offset: number): void {
+  li.style.setProperty("--swipe", `${offset}px`);
+  li.dataset.swipe = offset > 0 ? "right" : offset < 0 ? "left" : "";
+}
+
+function closeOpenRow(): void {
+  if (openRow) {
+    slideRow(openRow, 0);
+    openRow = null;
+  }
+}
+
+/** Lets a row be swiped to uncover the action buttons behind it. */
+function makeSwipeable(
+  li: HTMLElement,
+  slide: HTMLElement,
+  canSwipeRight: boolean,
+): void {
+  let start: { x: number; y: number; offset: number } | null = null;
+  let offset = 0;
+  let moved = false;
+
+  slide.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) {
+      return;
+    }
+    offset = openRow === li ? (li.dataset.swipe === "right" ? 1 : -1) * SWIPE_PX : 0;
+    start = { x: e.clientX, y: e.clientY, offset };
+    moved = false;
+  });
+
+  slide.addEventListener("pointermove", (e) => {
+    if (!start) {
+      return;
+    }
+    const dx = e.clientX - start.x;
+    if (!moved) {
+      if (Math.abs(e.clientY - start.y) > SWIPE_START_PX) {
+        start = null; // scrolling
+        return;
+      }
+      if (Math.abs(dx) < SWIPE_START_PX) {
+        return;
+      }
+      moved = true;
+      swiping = true;
+      slide.setPointerCapture(e.pointerId);
+      li.classList.add("dragging");
+    }
+    offset = Math.max(
+      -SWIPE_PX,
+      Math.min(canSwipeRight ? SWIPE_PX : 0, start.offset + dx),
+    );
+    slideRow(li, offset);
+  });
+
+  const finish = (): void => {
+    if (start && moved) {
+      swiping = false;
+      li.classList.remove("dragging");
+      const open = Math.abs(offset) > SWIPE_PX / 2;
+      slideRow(li, open ? Math.sign(offset) * SWIPE_PX : 0);
+      openRow = open ? li : null;
+    }
+    start = null;
+  };
+  slide.addEventListener("pointerup", finish);
+  slide.addEventListener("pointercancel", finish);
+
+  // The end of a swipe isn't a tap, and a tap on an open row just closes it.
+  slide.addEventListener(
+    "click",
+    (e) => {
+      if (moved) {
+        moved = false;
+        e.stopPropagation();
+      } else if (openRow === li) {
+        e.stopPropagation();
+        closeOpenRow();
+      }
+    },
+    true,
+  );
+}
+
+function makeAction(
+  className: string,
+  label: string,
+  action: () => Promise<void>,
+): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `action ${className}`;
+  button.textContent = label;
+  button.addEventListener("click", () => {
+    closeOpenRow();
+    void change(action());
+  });
+  return button;
+}
+
 function makeRow(view: View, item: Item): HTMLLIElement {
   const li = document.createElement("li");
+  const slide = document.createElement("div");
+  slide.className = "slide";
   const text = document.createElement("button");
   text.type = "button";
   text.className = "item-text";
   text.textContent = item.item;
   text.addEventListener("click", () => openEditor(view, item));
   if (view === "week") {
-    li.append(makeCheckbox(item));
+    slide.append(makeCheckbox(item));
+    const isStaple = stapleNames.has(nameKey(item.item));
+    const staple = makeAction(
+      "to-staples",
+      isStaple ? "Already a staple" : "Add to staples",
+      () => addToStaples(item),
+    );
+    staple.disabled = isStaple;
+    li.append(staple);
   }
-  li.append(text);
+  slide.append(text);
+  li.append(
+    makeAction("delete", "Delete", () =>
+      send("DELETE", `${PATHS[view]}/${item.id}`),
+    ),
+    slide,
+  );
+  makeSwipeable(li, slide, view === "week");
   return li;
 }
 
@@ -215,10 +364,11 @@ function nameKey(name: string): string {
 
 function render(items: Item[], staples: Item[]): void {
   const snapshot = JSON.stringify([items, staples]);
-  if (snapshot === drawn) {
+  if (snapshot === drawn || swiping) {
     return;
   }
   drawn = snapshot;
+  openRow = null;
 
   const active = items.filter((it) => !it.checked);
   const checked = items.filter((it) => it.checked);
@@ -234,11 +384,10 @@ function render(items: Item[], staples: Item[]): void {
   printBtn.hidden = active.length === 0;
 
   onList = new Set(active.map((it) => nameKey(it.item)));
-  const missing = new Set(
-    staples.map((it) => nameKey(it.item)).filter((key) => !onList.has(key)),
-  );
-  addStaplesBtn.textContent = `+ Add staples (${missing.size})`;
-  addStaplesBtn.hidden = missing.size === 0;
+  stapleNames = new Set(staples.map((it) => nameKey(it.item)));
+  const missing = [...stapleNames].filter((key) => !onList.has(key));
+  addStaplesBtn.textContent = `+ Add staples (${missing.length})`;
+  addStaplesBtn.hidden = missing.length === 0;
 
   listEl.replaceChildren(...makeSections("week", active));
   if (items.length === 0) {
@@ -265,6 +414,7 @@ function showView(): void {
   staplesView.hidden = view !== "staples";
   backLink.hidden = view === "week";
   menuBtn.hidden = view !== "week";
+  pasteStaplesBtn.hidden = view !== "staples";
   titleEl.textContent = view === "week" ? LIST_TITLE : "Staples";
   inputEl.placeholder = view === "week" ? "Add an item…" : "Add a staple…";
   inputEl.setAttribute(
@@ -333,13 +483,19 @@ function updateReviewCount(): void {
   reviewAddBtn.disabled = count === 0;
 }
 
-pasteBtn.addEventListener("click", () => {
-  menu.close();
+function openPaste(): void {
+  pasteView = currentView();
   pasteText.value = "";
   pasteError.textContent = "";
   showPasteStep("paste");
   pasteDialog.showModal();
+}
+
+pasteBtn.addEventListener("click", () => {
+  menu.close();
+  openPaste();
 });
+pasteStaplesBtn.addEventListener("click", openPaste);
 
 pasteForm.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -349,9 +505,12 @@ pasteForm.addEventListener("submit", (e) => {
     return;
   }
   pasteError.textContent = "";
+  const existing = pasteView === "week" ? onList : stapleNames;
+  const existingNote =
+    pasteView === "week" ? "Already on your list" : "Already a staple";
   reviewList.replaceChildren(
     ...found.map(({ name, source, likely }) => {
-      const already = onList.has(nameKey(name));
+      const already = existing.has(nameKey(name));
       const box = document.createElement("input");
       box.type = "checkbox";
       box.value = name;
@@ -359,7 +518,7 @@ pasteForm.addEventListener("submit", (e) => {
 
       const text = document.createElement("span");
       text.textContent = name;
-      const note = already ? "Already on your list" : source;
+      const note = already ? existingNote : source;
       if (nameKey(note) !== nameKey(name)) {
         const small = document.createElement("small");
         small.textContent = note;
@@ -379,17 +538,17 @@ reviewList.addEventListener("change", updateReviewCount);
 reviewBackBtn.addEventListener("click", () => showPasteStep("paste"));
 pasteCancelBtn.addEventListener("click", () => pasteDialog.close());
 
-async function addAll(names: string[]): Promise<void> {
+async function addAll(view: View, names: string[]): Promise<void> {
   // One at a time, to keep them in order.
   for (const item of names) {
-    await send("POST", "/items", { item });
+    await send("POST", PATHS[view], { item });
   }
 }
 
 reviewForm.addEventListener("submit", (e) => {
   e.preventDefault();
   pasteDialog.close();
-  void change(addAll(checkedNames()));
+  void change(addAll(pasteView, checkedNames()));
 });
 
 editForm.addEventListener("submit", (e) => {
@@ -431,6 +590,13 @@ window.addEventListener("beforeprint", () => {
     month: "long",
     day: "numeric",
   });
+});
+
+// Touching anything else closes a swiped-open row.
+document.addEventListener("pointerdown", (e) => {
+  if (openRow && !openRow.contains(e.target as Node)) {
+    closeOpenRow();
+  }
 });
 
 window.addEventListener("hashchange", showView);

@@ -97,11 +97,11 @@ func TestStaleListDoesNotChangeWrongItem(t *testing.T) {
 func TestStaples(t *testing.T) {
 	dir := t.TempDir()
 	h := openTestMux(t, dir)
-	for _, name := range []string{"Milk", "Eggs", "Cards"} {
+	for _, name := range []string{"Milk", "Eggs"} {
 		call(t, h, "POST", "/staples", `{"item":"`+name+`"}`, http.StatusCreated)
 	}
+	call(t, h, "POST", "/staples", `{"item":"Cards","aisle":"Household"}`, http.StatusCreated)
 	cards := getList(t, h, "/staples")[2]
-	call(t, h, "PUT", "/staples/"+cards.ID, `{"aisle":"Household"}`, http.StatusOK)
 	if items := getItems(t, h); len(items) != 0 {
 		t.Fatalf("staples leaked onto the list: %v", items)
 	}

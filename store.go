@@ -155,14 +155,15 @@ func (s *Store) List() []Item {
 	return s.copyItems()
 }
 
-func (s *Store) Add(name string) error {
+// Add puts an item at the end of the list. An empty aisle means it's guessed.
+func (s *Store) Add(name, aisle string) error {
 	id, err := newID()
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.commit(append(s.copyItems(), Item{ID: id, Name: name}))
+	return s.commit(append(s.copyItems(), Item{ID: id, Name: name, Aisle: aisle}))
 }
 
 // AddStaples makes sure every staple is on the list and still to get: missing

@@ -32,7 +32,7 @@ by relative path.
 | Method | Path          | Body                                  | Notes                                     |
 |--------|---------------|---------------------------------------|-------------------------------------------|
 | GET    | `/items`      |                                       | JSON array of `{"id", "item", "checked", "aisle"}` |
-| POST   | `/items`      | `{"item": "milk"}`                    | 201 on success; new items are unchecked   |
+| POST   | `/items`      | `{"item": "milk"}`, optional `"aisle"` | 201 on success; new items are unchecked   |
 | PUT    | `/items/{id}` | `{"item": "bread", "checked": true, "aisle": "Bakery"}` | All fields optional; 404 if the item is gone |
 | DELETE | `/items/{id}` |                                       | Remove one item; 404 if the item is gone  |
 | DELETE | `/items`      |                                       | Clear the whole list ("start fresh")      |

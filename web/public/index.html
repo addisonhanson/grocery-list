@@ -93,7 +93,14 @@
     }
     #back-link { margin-left: -12px; }
     #menu-btn { margin-right: -12px; }
-    .icon-btn:focus-visible { outline-color: #FFFFFF; outline-offset: -4px; }
+    #paste-staples-btn {
+      min-height: 48px;
+      padding: 0 0.25rem;
+      border: none;
+      background: none;
+      color: #CDE5D0;
+    }
+    .icon-btn:focus-visible, #paste-staples-btn:focus-visible { outline-color: #FFFFFF; outline-offset: -4px; }
     .icon-btn svg {
       width: 28px;
       height: 28px;
@@ -161,7 +168,58 @@
       font-weight: 700;
     }
     ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; align-items: center; padding: 0 1rem; }
+    li { --swipe: 0px; position: relative; overflow: hidden; }
+    .slide {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: 0 1rem;
+      background: var(--card);
+      transform: translateX(max(0px, var(--swipe)));
+      transition: transform 0.2s ease-out;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Only there while the row is swiped. */
+    .action {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 112px;
+      padding: 0 0.75rem;
+      border: none;
+      color: #FFFFFF;
+      font-weight: 700;
+      line-height: 1.15;
+      visibility: hidden;
+      transition: transform 0.2s ease-out, visibility 0s 0.2s;
+    }
+    .to-staples { left: 0; background: var(--moss); }
+    .to-staples:disabled { background: #67645A; cursor: default; }
+    .delete {
+      right: 0;
+      z-index: 1;
+      background: #A33B22;
+      transform: translateX(calc(112px + min(0px, var(--swipe))));
+    }
+    [data-swipe="right"] .to-staples, [data-swipe="left"] .delete { visibility: visible; transition: transform 0.2s ease-out; }
+    .dragging .slide, .dragging .action { transition: none !important; }
+    .action:focus-visible { outline-color: #FFFFFF; outline-offset: -5px; }
+    #toast {
+      margin: 0;
+      position: fixed;
+      left: 50%;
+      bottom: calc(6rem + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100% - 2rem);
+      padding: 0.75rem 1.1rem;
+      border-radius: 12px;
+      background: var(--lake);
+      color: #FFFFFF;
+    }
+    #toast:empty { display: none; }
     li + li { border-top: 1px solid var(--line); }
 
     .check {
@@ -214,6 +272,7 @@
     #checked-section { margin-top: 1.5rem; }
     #checked-section h2 { padding: 0 1rem; color: var(--muted); }
     #checked-section li { border: none; }
+    #checked-section .slide { background: var(--ground); }
     #checked-section .item-text {
       min-height: 48px;
       font-size: 1.1rem;
@@ -340,7 +399,7 @@
     #remove-btn { margin-right: auto; padding-left: 0; color: var(--error); }
 
     @media (prefers-reduced-motion: reduce) {
-      * { animation: none !important; }
+      * { animation: none !important; transition: none !important; }
     }
 
     /* Paper version: only what's left to get, in two columns. */
@@ -353,13 +412,14 @@
       .header-inner { display: block; min-height: 0; }
       h1 { font-size: 24pt; }
       #print-date { display: block; margin: 0; font-size: 12pt; }
-      .icon-btn, .toolbar, #print-btn, #status, #add-form, #checked-section, dialog { display: none !important; }
+      .icon-btn, #paste-staples-btn, .toolbar, #print-btn, .action, #toast, #status, #add-form, #checked-section, dialog { display: none !important; }
       main { padding: 0.5cm 0 0; }
       #list { columns: 2; column-gap: 1cm; }
       .aisle { margin: 0 0 0.5cm; border-radius: 0; overflow: visible; break-inside: avoid; }
       .aisle h2 { padding: 0 0 0.1cm; background: none; font-size: 13pt; break-after: avoid; }
       .aisle h2 svg { width: 14pt; height: 14pt; }
-      li, li + li { padding: 0; border: none; break-inside: avoid; }
+      li, li + li { border: none; break-inside: avoid; overflow: visible; }
+      .slide { padding: 0; background: none; transform: none !important; }
       .check { width: 0.8cm; height: 0.75cm; place-items: center start; }
       .box { width: 0.42cm; height: 0.42cm; border: 1pt solid #000000; border-radius: 2pt; }
       .item-text { min-height: 0; padding: 0.1cm 0; font-size: 13pt; color: #000000; }
@@ -374,6 +434,7 @@
       </a>
       <h1 id="title">Ad and Anya’s Grocery List</h1>
       <p id="print-date"></p>
+      <button id="paste-staples-btn" type="button" hidden>Paste a list</button>
       <button id="menu-btn" class="icon-btn" type="button" aria-label="Menu" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
@@ -397,6 +458,7 @@
       <div id="staples-list"></div>
     </div>
   </main>
+  <p id="toast" role="status"></p>
   <form id="add-form">
     <input id="item-input" type="text" aria-label="Add an item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done">
     <button class="primary" type="submit">Add</button>

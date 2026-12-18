@@ -22,7 +22,7 @@ func openTestStore(t *testing.T, dir string) *Store {
 func mustAdd(t *testing.T, s *Store, names ...string) {
 	t.Helper()
 	for _, name := range names {
-		if err := s.Add(name); err != nil {
+		if err := s.Add(name, ""); err != nil {
 			t.Fatalf("Add(%q): %v", name, err)
 		}
 	}
