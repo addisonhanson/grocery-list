@@ -1,4 +1,5 @@
 interface Item {
+  id: string;
   item: string;
   checked: boolean;
 }
@@ -36,16 +37,20 @@ async function addItem(item: string): Promise<void> {
 }
 
 async function updateItem(
-  index: number,
+  id: string,
   fields: { item?: string; checked?: boolean },
 ): Promise<void> {
-  const res = await fetch(`/items/${index}`, {
+  const res = await fetch(`/items/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(fields),
   });
+  // Someone else removed the item; the caller's refresh will drop it.
+  if (res.status === 404) {
+    return;
+  }
   if (!res.ok) {
-    throw new Error(`PUT /items/${index} failed: ${res.status}`);
+    throw new Error(`PUT /items/${id} failed: ${res.status}`);
   }
 }
 
@@ -56,7 +61,7 @@ async function clearAll(): Promise<void> {
   }
 }
 
-function makeRow(item: Item, index: number): HTMLLIElement {
+function makeRow(item: Item): HTMLLIElement {
   const li = document.createElement("li");
 
   const text = document.createElement("span");
@@ -65,7 +70,7 @@ function makeRow(item: Item, index: number): HTMLLIElement {
   text.addEventListener("click", () => {
     const updated = prompt("Edit item:", item.item);
     if (updated !== null && updated.trim() !== "" && updated !== item.item) {
-      void updateItem(index, { item: updated.trim() })
+      void updateItem(item.id, { item: updated.trim() })
         .then(refresh)
         .catch(showError);
     }
@@ -83,7 +88,7 @@ function makeRow(item: Item, index: number): HTMLLIElement {
       : `Check off ${item.item}`,
   );
   toggle.addEventListener("click", () => {
-    void updateItem(index, { checked: !item.checked })
+    void updateItem(item.id, { checked: !item.checked })
       .then(refresh)
       .catch(showError);
   });
@@ -120,12 +125,9 @@ function render(items: Item[]): void {
     listEl.appendChild(empty);
   }
 
-  // Indices refer to positions in the full server-side list, so build rows
-  // from the original array to keep them valid.
-  items.forEach((item, index) => {
-    const row = makeRow(item, index);
-    (item.checked ? checkedListEl : listEl).appendChild(row);
-  });
+  for (const item of items) {
+    (item.checked ? checkedListEl : listEl).appendChild(makeRow(item));
+  }
 
   checkedSectionEl.hidden = checked.length === 0;
 }

@@ -29,10 +29,10 @@ by relative path.
 
 | Method | Path          | Body                                  | Notes                                     |
 |--------|---------------|---------------------------------------|-------------------------------------------|
-| GET    | `/items`      |                                       | JSON array of `{"item": ..., "checked": ...}` |
+| GET    | `/items`      |                                       | JSON array of `{"id": ..., "item": ..., "checked": ...}` |
 | POST   | `/items`      | `{"item": "milk"}`                    | 201 on success; new items are unchecked   |
-| PUT    | `/items/{id}` | `{"item": "bread", "checked": true}`  | Either field optional; `id` is list index |
-| DELETE | `/items/{id}` |                                       | Remove one item; 404 if out of range      |
+| PUT    | `/items/{id}` | `{"item": "bread", "checked": true}`  | Either field optional; 404 if the item is gone |
+| DELETE | `/items/{id}` |                                       | Remove one item; 404 if the item is gone  |
 | DELETE | `/items`      |                                       | Clear the whole list ("start fresh")      |
 
 ## Hosting at home

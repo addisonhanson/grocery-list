@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strconv"
 )
 
 type server struct {
@@ -15,7 +14,7 @@ type server struct {
 // writeStoreError reports a missing item as 404 and anything else (a failed
 // save) as 500.
 func writeStoreError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errIndexOutOfRange) {
+	if errors.Is(err, errItemNotFound) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -67,11 +66,6 @@ func (s *server) createItemHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) updateItemHandler(w http.ResponseWriter, r *http.Request) {
-	index, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil {
-		http.Error(w, "invalid item id", http.StatusBadRequest)
-		return
-	}
 	var body struct {
 		Item    *string `json:"item"`
 		Checked *bool   `json:"checked"`
@@ -88,7 +82,7 @@ func (s *server) updateItemHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "item cannot be empty", http.StatusBadRequest)
 		return
 	}
-	if err := s.store.Update(index, body.Item, body.Checked); err != nil {
+	if err := s.store.Update(r.PathValue("id"), body.Item, body.Checked); err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -96,12 +90,7 @@ func (s *server) updateItemHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteItemHandler(w http.ResponseWriter, r *http.Request) {
-	index, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil {
-		http.Error(w, "invalid item id", http.StatusBadRequest)
-		return
-	}
-	if err := s.store.Delete(index); err != nil {
+	if err := s.store.Delete(r.PathValue("id")); err != nil {
 		writeStoreError(w, err)
 		return
 	}

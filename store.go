@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,11 +15,22 @@ import (
 const dataFileName = "items.json"
 
 type Item struct {
+	ID      string `json:"id"`
 	Name    string `json:"item"`
 	Checked bool   `json:"checked"`
 }
 
-var errIndexOutOfRange = errors.New("index out of range")
+var errItemNotFound = errors.New("item not found")
+
+// newID returns a random ID. Random rather than counted, so an ID is never
+// reused after its item is deleted.
+func newID() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate item id: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
 
 // Store is the grocery list, saved to a JSON file on every change.
 type Store struct {
@@ -44,6 +57,17 @@ func OpenStore(dir string) (*Store, error) {
 	default:
 		if err := json.Unmarshal(data, &s.items); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", s.path, err)
+		}
+	}
+
+	// Lists saved before items had IDs need them filled in.
+	for i := range s.items {
+		if s.items[i].ID == "" {
+			id, err := newID()
+			if err != nil {
+				return nil, err
+			}
+			s.items[i].ID = id
 		}
 	}
 
@@ -98,6 +122,17 @@ func (s *Store) copyItems() []Item {
 	return append([]Item{}, s.items...)
 }
 
+// indexOf returns the position of the item with the given ID, or -1. Callers
+// must hold s.mu.
+func (s *Store) indexOf(id string) int {
+	for i, item := range s.items {
+		if item.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
 func (s *Store) List() []Item {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,16 +140,21 @@ func (s *Store) List() []Item {
 }
 
 func (s *Store) Add(name string) error {
+	id, err := newID()
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.commit(append(s.copyItems(), Item{Name: name}))
+	return s.commit(append(s.copyItems(), Item{ID: id, Name: name}))
 }
 
-func (s *Store) Update(index int, name *string, checked *bool) error {
+func (s *Store) Update(id string, name *string, checked *bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if index < 0 || index >= len(s.items) {
-		return errIndexOutOfRange
+	index := s.indexOf(id)
+	if index < 0 {
+		return errItemNotFound
 	}
 	items := s.copyItems()
 	if name != nil {
@@ -126,11 +166,12 @@ func (s *Store) Update(index int, name *string, checked *bool) error {
 	return s.commit(items)
 }
 
-func (s *Store) Delete(index int) error {
+func (s *Store) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if index < 0 || index >= len(s.items) {
-		return errIndexOutOfRange
+	index := s.indexOf(id)
+	if index < 0 {
+		return errItemNotFound
 	}
 	items := s.copyItems()
 	return s.commit(append(items[:index], items[index+1:]...))
