@@ -1,0 +1,7 @@
+.git
+.claude/
+data/
+**/node_modules
+web/public/app.js
+/grocery-list
+*.md

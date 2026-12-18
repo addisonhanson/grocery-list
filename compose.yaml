@@ -1,0 +1,13 @@
+services:
+  grocery-list:
+    build: .
+    restart: unless-stopped
+    user: "1000:1000"
+    ports:
+      - "8080:8080"
+    environment:
+      DATA_DIR: /data
+    volumes:
+      # Create ./data yourself first; otherwise Docker makes it owned by root
+      # and the server can't write to it. "z" only matters on SELinux hosts.
+      - ./data:/data:z
