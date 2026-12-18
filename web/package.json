@@ -1,8 +1,10 @@
 {
   "name": "grocery-list-web",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "tsc",
+    "test": "node --test test/*.test.mjs",
     "watch": "tsc --watch"
   },
   "devDependencies": {

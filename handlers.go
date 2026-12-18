@@ -7,6 +7,7 @@ import (
 	"net/http"
 )
 
+// server handles requests for one saved list.
 type server struct {
 	store *Store
 }
@@ -66,23 +67,20 @@ func (s *server) createItemHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) updateItemHandler(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Item    *string `json:"item"`
-		Checked *bool   `json:"checked"`
-	}
+	var body ItemUpdate
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
-	if body.Item == nil && body.Checked == nil {
+	if body == (ItemUpdate{}) {
 		http.Error(w, "nothing to update", http.StatusBadRequest)
 		return
 	}
-	if body.Item != nil && *body.Item == "" {
+	if body.Name != nil && *body.Name == "" {
 		http.Error(w, "item cannot be empty", http.StatusBadRequest)
 		return
 	}
-	if err := s.store.Update(r.PathValue("id"), body.Item, body.Checked); err != nil {
+	if err := s.store.Update(r.PathValue("id"), body); err != nil {
 		writeStoreError(w, err)
 		return
 	}

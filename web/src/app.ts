@@ -1,135 +1,262 @@
+import { AISLES, type Aisle, guessAisle, isAisle } from "./aisles.js";
+
 interface Item {
   id: string;
   item: string;
   checked: boolean;
+  /** Section picked by hand; otherwise it's guessed from the name. */
+  aisle?: string;
 }
 
-const listEl = document.getElementById("list") as HTMLUListElement;
-const checkedListEl = document.getElementById("checked-list") as HTMLUListElement;
-const checkedSectionEl = document.getElementById("checked-section") as HTMLElement;
-const formEl = document.getElementById("add-form") as HTMLFormElement;
-const inputEl = document.getElementById("item-input") as HTMLInputElement;
-const statusEl = document.getElementById("status") as HTMLParagraphElement;
-const countEl = document.getElementById("count") as HTMLParagraphElement;
-const clearBtn = document.getElementById("clear-btn") as HTMLButtonElement;
+// Line icons drawn on a 24x24 grid.
+const ICONS: Record<Aisle, string> = {
+  Produce:
+    "M12 21c1.5 0 2.7 1 4 1 3 0 6-8 6-12.2A4.9 4.9 0 0 0 17 5c-2.2 0-4 1.4-5 2-1-.6-2.8-2-5-2a4.9 4.9 0 0 0-5 4.8C2 14 5 22 8 22c1.3 0 2.5-1 4-1ZM10 2c1 .5 2 2 2 5",
+  Bakery: "M5 11a3.5 3.5 0 0 1 1-6.9h12a3.5 3.5 0 0 1 1 6.9V20H5ZM9.5 9v2.5M14.5 9v2.5",
+  "Meat & fish": "M2 12c3-6 11-7 15-1.5L22 7v10l-5-3.5C13 19 5 18 2 12ZM7.5 11v.01",
+  "Dairy & eggs": "M9 2h6v4l2 4v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10l2-4ZM7 14h10",
+  Frozen: "M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5",
+  Pantry:
+    "M6 5v14c0 1.1 2.7 2 6 2s6-.9 6-2V5M6 5c0 1.1 2.7 2 6 2s6-.9 6-2-2.7-2-6-2-6 .9-6 2ZM6 12c0 1.1 2.7 2 6 2s6-.9 6-2",
+  Snacks: "M21 12a9 9 0 1 1-9-9 4 4 0 0 0 4 4.5A4 4 0 0 0 21 12ZM8.5 9v.01M8 14.5v.01M13 12.5v.01M14 17v.01",
+  Drinks: "M6 8h12l-1.5 13h-9ZM12 8l1.5-6H17M6.7 14h10.6",
+  Household: "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6",
+  Other: "M3 10h18l-2 10H5ZM8 10l3-6M16 10l-3-6",
+};
 
+type View = "week" | "staples";
+
+/** The server path that holds each view's list. */
+const PATHS: Record<View, string> = { week: "/items", staples: "/staples" };
+
+function byId<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+const titleEl = byId("title");
+const backLink = byId("back-link");
+const menuBtn = byId<HTMLButtonElement>("menu-btn");
+const menu = byId<HTMLDialogElement>("menu");
+const staplesBtn = byId<HTMLButtonElement>("staples-btn");
+const weekView = byId("week-view");
+const staplesView = byId("staples-view");
+const listEl = byId("list");
+const staplesListEl = byId("staples-list");
+const checkedListEl = byId("checked-list");
+const checkedSectionEl = byId("checked-section");
+const formEl = byId<HTMLFormElement>("add-form");
+const inputEl = byId<HTMLInputElement>("item-input");
+const statusEl = byId("status");
+const countEl = byId("count");
+const printDateEl = byId("print-date");
+const addStaplesBtn = byId<HTMLButtonElement>("add-staples-btn");
+const printBtn = byId<HTMLButtonElement>("print-btn");
+const clearBtn = byId<HTMLButtonElement>("clear-btn");
+const editDialog = byId<HTMLDialogElement>("edit-dialog");
+const editForm = byId<HTMLFormElement>("edit-form");
+const editName = byId<HTMLInputElement>("edit-name");
+const editAisle = byId<HTMLSelectElement>("edit-aisle");
+const removeBtn = byId<HTMLButtonElement>("remove-btn");
+const cancelBtn = byId<HTMLButtonElement>("cancel-btn");
+
+const LIST_TITLE = titleEl.textContent;
 const POLL_INTERVAL_MS = 5000;
+// Long enough to see the check mark land before the item moves to the cart.
+const CHECK_PAUSE_MS = 350;
 
-async function fetchItems(): Promise<Item[]> {
-  const res = await fetch("/items");
-  if (!res.ok) {
-    throw new Error(`GET /items failed: ${res.status}`);
-  }
-  // The server encodes an empty list as JSON null.
-  const items: Item[] | null = await res.json();
-  return items ?? [];
+/** The lists as last drawn, so polling doesn't redraw when nothing changed. */
+let drawn = "";
+/** The URL of the item or staple open in the editor. */
+let editing = "";
+
+function currentView(): View {
+  return location.hash === "#staples" ? "staples" : "week";
 }
 
-async function addItem(item: string): Promise<void> {
-  const res = await fetch("/items", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ item }),
-  });
-  if (!res.ok) {
-    throw new Error(`POST /items failed: ${res.status}`);
-  }
-}
-
-async function updateItem(
-  id: string,
-  fields: { item?: string; checked?: boolean },
+async function send(
+  method: string,
+  path: string,
+  body?: Partial<Item>,
 ): Promise<void> {
-  const res = await fetch(`/items/${id}`, {
-    method: "PUT",
+  const res = await fetch(path, {
+    method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fields),
+    body: body && JSON.stringify(body),
   });
-  // Someone else removed the item; the caller's refresh will drop it.
-  if (res.status === 404) {
+  // 404 means someone else removed the item; the refresh after every change
+  // will drop it here too.
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`${method} ${path} failed: ${res.status}`);
+  }
+}
+
+async function fetchList(view: View): Promise<Item[]> {
+  const res = await fetch(PATHS[view]);
+  if (!res.ok) {
+    throw new Error(`GET ${PATHS[view]} failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+/** Makes a change, then redraws from the server whether or not it worked. */
+async function change(action: Promise<unknown>): Promise<void> {
+  try {
+    await action;
+  } catch (err) {
+    drawn = "";
+    await refresh();
+    showError(err);
     return;
   }
-  if (!res.ok) {
-    throw new Error(`PUT /items/${id} failed: ${res.status}`);
-  }
+  await refresh();
 }
 
-async function clearAll(): Promise<void> {
-  const res = await fetch("/items", { method: "DELETE" });
-  if (!res.ok) {
-    throw new Error(`DELETE /items failed: ${res.status}`);
-  }
+async function toggleItem(item: Item, button: HTMLElement): Promise<void> {
+  const checked = !item.checked;
+  button.classList.toggle("checked", checked);
+  await Promise.all([
+    send("PUT", `/items/${item.id}`, { checked }),
+    new Promise((done) => setTimeout(done, checked ? CHECK_PAUSE_MS : 0)),
+  ]);
 }
 
-function makeRow(item: Item): HTMLLIElement {
-  const li = document.createElement("li");
+function aisleOf(item: Item): Aisle {
+  return isAisle(item.aisle) ? item.aisle : guessAisle(item.item);
+}
 
-  const text = document.createElement("span");
-  text.className = "item-text";
-  text.textContent = item.item;
-  text.addEventListener("click", () => {
-    const updated = prompt("Edit item:", item.item);
-    if (updated !== null && updated.trim() !== "" && updated !== item.item) {
-      void updateItem(item.id, { item: updated.trim() })
-        .then(refresh)
-        .catch(showError);
-    }
-  });
+function openEditor(view: View, item: Item): void {
+  editing = `${PATHS[view]}/${item.id}`;
+  editName.value = item.item;
+  editAisle.replaceChildren(
+    new Option(`Automatic (${guessAisle(item.item)})`, ""),
+    ...AISLES.map((aisle) => new Option(aisle, aisle)),
+  );
+  editAisle.value = isAisle(item.aisle) ? item.aisle : "";
+  editDialog.showModal();
+}
 
-  const toggle = document.createElement("button");
-  toggle.className = item.checked ? "circle checked" : "circle";
-  toggle.innerHTML =
-    '<span class="ring"><svg viewBox="0 0 16 16" aria-hidden="true">' +
+function makeCheckbox(item: Item): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = item.checked ? "check checked" : "check";
+  button.innerHTML =
+    '<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true">' +
     '<path d="M3 8.5 6.5 12 13 4.5"/></svg></span>';
-  toggle.setAttribute(
+  button.setAttribute(
     "aria-label",
     item.checked
       ? `Put ${item.item} back on the list`
       : `Check off ${item.item}`,
   );
-  toggle.addEventListener("click", () => {
-    void updateItem(item.id, { checked: !item.checked })
-      .then(refresh)
-      .catch(showError);
+  button.addEventListener("click", () => {
+    void change(toggleItem(item, button));
   });
+  return button;
+}
 
-  li.appendChild(toggle);
-  li.appendChild(text);
+function makeRow(view: View, item: Item): HTMLLIElement {
+  const li = document.createElement("li");
+  const text = document.createElement("button");
+  text.type = "button";
+  text.className = "item-text";
+  text.textContent = item.item;
+  text.addEventListener("click", () => openEditor(view, item));
+  if (view === "week") {
+    li.append(makeCheckbox(item));
+  }
+  li.append(text);
   return li;
 }
 
-function render(items: Item[]): void {
-  listEl.replaceChildren();
-  checkedListEl.replaceChildren();
+/** Groups items into one section per aisle, in store order. */
+function makeSections(view: View, items: Item[]): HTMLElement[] {
+  return AISLES.flatMap((aisle) => {
+    const inAisle = items.filter((item) => aisleOf(item) === aisle);
+    if (inAisle.length === 0) {
+      return [];
+    }
+    const section = document.createElement("section");
+    section.className = "aisle";
+    section.dataset.aisle = aisle;
+    const heading = document.createElement("h2");
+    heading.innerHTML =
+      `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[aisle]}"/></svg>`;
+    heading.append(aisle);
+    const ul = document.createElement("ul");
+    ul.append(...inAisle.map((item) => makeRow(view, item)));
+    section.append(heading, ul);
+    return [section];
+  });
+}
+
+function makeEmpty(message: string): HTMLElement {
+  const empty = document.createElement("p");
+  empty.className = "empty";
+  empty.textContent = message;
+  return empty;
+}
+
+function nameKey(item: Item): string {
+  return item.item.trim().toLowerCase();
+}
+
+function render(items: Item[], staples: Item[]): void {
+  const snapshot = JSON.stringify([items, staples]);
+  if (snapshot === drawn) {
+    return;
+  }
+  drawn = snapshot;
 
   const active = items.filter((it) => !it.checked);
   const checked = items.filter((it) => it.checked);
 
   if (items.length === 0) {
-    countEl.textContent = "";
+    countEl.textContent = "Nothing on the list";
   } else if (active.length === 0) {
-    countEl.textContent = "All in the cart";
+    countEl.textContent = "Everything's in the cart";
   } else {
-    countEl.textContent =
-      active.length === 1 ? "1 to get" : `${active.length} to get`;
+    countEl.textContent = `${active.length} to get`;
   }
   clearBtn.hidden = items.length === 0;
+  printBtn.hidden = active.length === 0;
 
-  if (active.length === 0) {
-    const empty = document.createElement("li");
-    empty.className = "empty";
-    empty.textContent =
-      items.length === 0
-        ? "Nothing to buy yet — add your first item below"
-        : "All set — everything's in the cart";
-    listEl.appendChild(empty);
+  const onList = new Set(active.map(nameKey));
+  const missing = new Set(staples.map(nameKey).filter((k) => !onList.has(k)));
+  addStaplesBtn.textContent = `+ Add staples (${missing.size})`;
+  addStaplesBtn.hidden = missing.size === 0;
+
+  listEl.replaceChildren(...makeSections("week", active));
+  if (items.length === 0) {
+    listEl.append(
+      makeEmpty(
+        staples.length === 0
+          ? "Add what you need below. Save the things you always buy under Staples in the menu."
+          : "Start with your staples, then add anything else below.",
+      ),
+    );
   }
-
-  for (const item of items) {
-    (item.checked ? checkedListEl : listEl).appendChild(makeRow(item));
-  }
-
+  checkedListEl.replaceChildren(...checked.map((it) => makeRow("week", it)));
   checkedSectionEl.hidden = checked.length === 0;
+
+  staplesListEl.replaceChildren(...makeSections("staples", staples));
+  if (staples.length === 0) {
+    staplesListEl.append(makeEmpty("No staples yet. Add your first one below."));
+  }
+}
+
+function showView(): void {
+  const view = currentView();
+  weekView.hidden = view !== "week";
+  staplesView.hidden = view !== "staples";
+  backLink.hidden = view === "week";
+  menuBtn.hidden = view !== "week";
+  titleEl.textContent = view === "week" ? LIST_TITLE : "Staples";
+  inputEl.placeholder = view === "week" ? "Add an item…" : "Add a staple…";
+  inputEl.setAttribute(
+    "aria-label",
+    view === "week" ? "Add an item" : "Add a staple",
+  );
+  window.scrollTo(0, 0);
 }
 
 function showError(err: unknown): void {
@@ -145,7 +272,7 @@ function clearError(): void {
 
 async function refresh(): Promise<void> {
   try {
-    render(await fetchItems());
+    render(...(await Promise.all([fetchList("week"), fetchList("staples")])));
     clearError();
   } catch (err) {
     showError(err);
@@ -160,14 +287,63 @@ formEl.addEventListener("submit", (e) => {
   }
   inputEl.value = "";
   inputEl.focus();
-  void addItem(item).then(refresh).catch(showError);
+  void change(send("POST", PATHS[currentView()], { item }));
+});
+
+addStaplesBtn.addEventListener("click", () => {
+  void change(send("POST", "/items/staples"));
 });
 
 clearBtn.addEventListener("click", () => {
-  if (confirm("Clear the whole list and start fresh?")) {
-    void clearAll().then(refresh).catch(showError);
+  menu.close();
+  if (confirm("Clear this week's list? Your staples stay saved.")) {
+    void change(send("DELETE", "/items"));
   }
 });
 
+editForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const item = editName.value.trim();
+  if (item === "") {
+    return;
+  }
+  editDialog.close();
+  void change(send("PUT", editing, { item, aisle: editAisle.value }));
+});
+
+removeBtn.addEventListener("click", () => {
+  editDialog.close();
+  void change(send("DELETE", editing));
+});
+
+cancelBtn.addEventListener("click", () => editDialog.close());
+
+menuBtn.addEventListener("click", () => menu.showModal());
+
+// A click on the dialog itself, not its buttons, is on the backdrop.
+menu.addEventListener("click", (e) => {
+  if (e.target === menu) {
+    menu.close();
+  }
+});
+
+staplesBtn.addEventListener("click", () => {
+  menu.close();
+  location.hash = "staples";
+});
+
+printBtn.addEventListener("click", () => window.print());
+
+window.addEventListener("beforeprint", () => {
+  printDateEl.textContent = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+});
+
+window.addEventListener("hashchange", showView);
+
+showView();
 void refresh();
 setInterval(() => void refresh(), POLL_INTERVAL_MS);

@@ -8,9 +8,9 @@ computer during the week, then check them off at the store.
 ```
 main.go        server setup and routes
 handlers.go    HTTP handlers
-store.go       grocery list, saved to disk (mutex-guarded)
+store.go       the saved lists (mutex-guarded)
 web/src/       TypeScript frontend source
-web/public/    static files served at / (index.html + compiled app.js)
+web/public/    static files served at / (index.html + compiled JS)
 Dockerfile     multi-stage build; compose.yaml runs it
 ```
 
@@ -21,7 +21,7 @@ Requires Go and Node.js.
 ```sh
 make build     # compiles the frontend (tsc) and the Go binary
 make run       # build + start on :8080
-go test ./... # run the tests
+make test     # build + run the tests
 ```
 
 Run the binary from the repo root — it serves static files from `web/public`
@@ -31,11 +31,14 @@ by relative path.
 
 | Method | Path          | Body                                  | Notes                                     |
 |--------|---------------|---------------------------------------|-------------------------------------------|
-| GET    | `/items`      |                                       | JSON array of `{"id": ..., "item": ..., "checked": ...}` |
+| GET    | `/items`      |                                       | JSON array of `{"id", "item", "checked", "aisle"}` |
 | POST   | `/items`      | `{"item": "milk"}`                    | 201 on success; new items are unchecked   |
-| PUT    | `/items/{id}` | `{"item": "bread", "checked": true}`  | Either field optional; 404 if the item is gone |
+| PUT    | `/items/{id}` | `{"item": "bread", "checked": true, "aisle": "Bakery"}` | All fields optional; 404 if the item is gone |
 | DELETE | `/items/{id}` |                                       | Remove one item; 404 if the item is gone  |
 | DELETE | `/items`      |                                       | Clear the whole list ("start fresh")      |
+| POST   | `/items/staples` |                                    | Put every staple on the list, without duplicates |
+
+`/staples` and `/staples/{id}` take the same requests for the list of staples.
 
 ## Run with Docker
 
@@ -69,7 +72,7 @@ is no login, so don't expose the port to the internet.
 
 ## Saved data
 
-The list is saved to `items.json` in the folder named by the `DATA_DIR`
+The list is saved to `items.json`, and the staples to `staples.json`, in the folder named by the `DATA_DIR`
 environment variable (default `./data`), so it survives restarts. With Docker
 Compose that folder is `/data` in the container and `./data` on the host. To
-back up the list, copy that file.
+back up, copy that folder.

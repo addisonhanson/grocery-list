@@ -6,14 +6,22 @@ import (
 	"os"
 )
 
-func newMux(store *Store) *http.ServeMux {
+func newMux(items, staples *Store) *http.ServeMux {
 	mux := http.NewServeMux()
-	s := &server{store: store}
+	list := &server{store: items}
+	regulars := &server{store: staples}
 
 	mux.Handle("/", http.FileServer(http.Dir("web/public")))
 	mux.HandleFunc("/healthz", healthzHandler)
-	mux.HandleFunc("/items", s.itemsHandler)
-	mux.HandleFunc("/items/{id}", s.itemsHandler)
+	mux.HandleFunc("/items", list.itemsHandler)
+	mux.HandleFunc("/items/{id}", list.itemsHandler)
+	mux.HandleFunc("POST /items/staples", func(w http.ResponseWriter, r *http.Request) {
+		if err := items.AddStaples(staples.List()); err != nil {
+			writeStoreError(w, err)
+		}
+	})
+	mux.HandleFunc("/staples", regulars.itemsHandler)
+	mux.HandleFunc("/staples/{id}", regulars.itemsHandler)
 	return mux
 }
 
@@ -22,15 +30,19 @@ func main() {
 	if dataDir == "" {
 		dataDir = "./data"
 	}
-	store, err := OpenStore(dataDir)
+	items, err := OpenStore(dataDir, itemsFile)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("saving the list in %s", dataDir)
+	staples, err := OpenStore(dataDir, staplesFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("saving lists in %s", dataDir)
 
 	addr := ":8080"
 	log.Printf("listening on %s", addr)
-	if err := http.ListenAndServe(addr, newMux(store)); err != nil {
+	if err := http.ListenAndServe(addr, newMux(items, staples)); err != nil {
 		log.Fatal(err)
 	}
 }

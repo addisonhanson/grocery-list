@@ -1,237 +1,390 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Grocery List</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17506B">
+  <title>Ad and Anya’s Grocery List</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #FAFAF7;
-      --ink: #20241F;
-      --muted: #8A8F86;
-      --line: #E9EAE4;
-      --green: #337A4D;
-      --on-green: #FAFAF7;
+      --lake: #17506B;
+      --moss: #3E7042;
+      --ground: #E9EFE8;
+      --field: #E6EDE6;
+      --card: #FFFFFF;
+      --ink: #1D2B2A;
+      --muted: #55645F;
+      --line: #DCE4DD;
+      --error: #A33B22;
+      --lift: 0%;
+      --shade: 40%;
+      --tint: 36%;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #181B18;
-        --ink: #E8EBE5;
-        --muted: #868C83;
-        --line: rgba(232, 235, 229, 0.12);
-        --green: #6FBE87;
-        --on-green: #14201A;
+        --lake: #123F55;
+        --ground: #141F1D;
+        --field: #2A3A36;
+        --card: #1D2B29;
+        --ink: #EAF0EA;
+        --muted: #A3B2AB;
+        --line: #31413D;
+        --error: #F09A80;
+        --lift: 70%;
+        --shade: 0%;
+        --tint: 55%;
       }
     }
+    .aisle { --aisle: #67645A; }
+    .aisle[data-aisle="Produce"] { --aisle: #3E7042; }
+    .aisle[data-aisle="Bakery"] { --aisle: #A0692A; }
+    .aisle[data-aisle="Meat & fish"] { --aisle: #A04A33; }
+    .aisle[data-aisle="Dairy & eggs"] { --aisle: #2F6F9F; }
+    .aisle[data-aisle="Frozen"] { --aisle: #237A88; }
+    .aisle[data-aisle="Pantry"] { --aisle: #7A5539; }
+    .aisle[data-aisle="Snacks"] { --aisle: #77701F; }
+    .aisle[data-aisle="Drinks"] { --aisle: #38578F; }
+    .aisle[data-aisle="Household"] { --aisle: #52687A; }
+
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
-      font-family: "Spline Sans", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--ink);
-      display: flex;
-      justify-content: center;
-      min-height: 100vh;
-    }
-    main {
-      width: 100%;
-      max-width: 440px;
-      padding: 2rem 1.25rem 7.5rem;
-    }
-    header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      margin-bottom: 1.25rem;
-    }
-    h1 {
-      font-size: 1.35rem;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      margin: 0;
-    }
-    #count {
-      margin: 0.15rem 0 0;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-    #clear-btn {
-      font-family: inherit;
-      font-size: 0.85rem;
+      font-family: "Gabarito", system-ui, sans-serif;
       font-weight: 500;
-      padding: 0.35rem 0;
-      margin-top: 0.15rem;
-      border: none;
-      background: none;
-      color: var(--muted);
-      cursor: pointer;
+      background: var(--ground);
+      color: var(--ink);
+      -webkit-tap-highlight-color: transparent;
     }
-    #clear-btn:hover, #clear-btn:focus-visible { color: var(--ink); }
-    #status {
-      min-height: 1.1rem;
-      margin: 0 0 0.5rem;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    #status:empty { display: none; }
-    #status.error { color: #B4463C; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--moss); outline-offset: 2px; }
 
-    ul {
-      list-style: none;
+    header {
+      background: var(--lake);
+      color: #FFFFFF;
+      padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
+    }
+    .header-inner, main { max-width: 480px; margin: 0 auto; }
+    .header-inner { display: flex; align-items: center; gap: 0.25rem; min-height: 48px; }
+    h1 {
+      flex: 1;
       margin: 0;
-      padding: 0;
+      font-size: clamp(1.2rem, 6vw, 1.7rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.01em;
     }
-    li {
-      display: flex;
-      align-items: center;
-      gap: 0.9rem;
-      min-height: 3.25rem;
-      border-bottom: 1px solid var(--line);
-    }
-    li.empty {
-      justify-content: center;
-      color: var(--muted);
-      font-size: 0.95rem;
-      border-bottom: none;
-      padding: 2.5rem 0;
-    }
-    .circle {
+    #print-date { display: none; }
+    .icon-btn {
       flex-shrink: 0;
-      width: 44px;
-      height: 44px;
-      margin-left: -10px;
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
       padding: 0;
       border: none;
       background: none;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      color: #FFFFFF;
     }
-    .circle .ring {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      border: 1.5px solid var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.18s ease, border-color 0.18s ease;
-    }
-    .circle svg {
-      width: 14px;
-      height: 14px;
-      stroke: var(--on-green);
-      stroke-width: 2.5;
+    #back-link { margin-left: -12px; }
+    #menu-btn { margin-right: -12px; }
+    .icon-btn:focus-visible { outline-color: #FFFFFF; outline-offset: -4px; }
+    .icon-btn svg {
+      width: 28px;
+      height: 28px;
       fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
       stroke-linecap: round;
       stroke-linejoin: round;
-      stroke-dasharray: 20;
-      stroke-dashoffset: 20;
     }
-    .circle:hover .ring { border-color: var(--green); }
-    .circle.checked .ring {
-      background: var(--green);
-      border-color: var(--green);
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 44px;
     }
-    .circle.checked svg {
-      stroke-dashoffset: 0;
-      transition: stroke-dashoffset 0.25s ease 0.05s;
+    #count { margin: 0; font-size: 1.1rem; }
+    #add-staples-btn {
+      min-height: 44px;
+      padding: 0;
+      border: none;
+      background: none;
+      color: color-mix(in srgb, var(--moss), white var(--lift));
+    }
+
+    main { padding: 0.5rem 1rem calc(7rem + env(safe-area-inset-bottom)); }
+    #status { margin: 0 0 0.75rem; }
+    #status:empty { display: none; }
+    #status.error { color: var(--error); }
+
+    .aisle {
+      margin: 0.5rem 0 1rem;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--card);
+    }
+    h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .aisle h2 {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 1rem;
+      background: color-mix(in srgb, var(--aisle) var(--tint), var(--card));
+      color: color-mix(in srgb, color-mix(in srgb, var(--aisle), black var(--shade)), white var(--lift));
+    }
+    .aisle h2 svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    #print-btn {
+      display: block;
+      width: 100%;
+      min-height: 48px;
+      border: 2px solid var(--moss);
+      border-radius: 12px;
+      background: none;
+      color: color-mix(in srgb, var(--moss), white var(--lift));
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; align-items: center; padding: 0 1rem; }
+    li + li { border-top: 1px solid var(--line); }
+
+    .check {
+      --tone: color-mix(in srgb, var(--moss), white var(--lift));
+      flex-shrink: 0;
+      width: 44px;
+      height: 52px;
+      padding: 0;
+      border: none;
+      background: none;
+      display: grid;
+      place-items: center start;
+    }
+    .box {
+      width: 26px;
+      height: 26px;
+      border: 2px solid var(--muted);
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+    }
+    .box svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: var(--card);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      visibility: hidden;
+    }
+    .checked .box { background: var(--tone); border-color: var(--tone); }
+    .checked .box svg { visibility: visible; }
+    .aisle .checked .box { animation: pop 0.3s ease-out; }
+    @keyframes pop {
+      40% { transform: scale(1.35) rotate(-6deg); }
     }
     .item-text {
       flex: 1;
-      font-size: 1rem;
-      padding: 0.85rem 0;
-      cursor: pointer;
-      word-break: break-word;
-    }
-    #checked-section h2 {
-      font-size: 0.7rem;
-      font-weight: 500;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.12em;
-      margin: 2rem 0 0.25rem;
-    }
-    #checked-list li { opacity: 0.5; }
-    #checked-list .item-text {
-      text-decoration: line-through;
-      text-decoration-thickness: 1px;
+      min-height: 52px;
+      padding: 0.5rem 0;
+      border: none;
+      background: none;
+      text-align: left;
+      font-size: 1.2rem;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
     }
 
-    form {
+    #checked-section { margin-top: 1.5rem; }
+    #checked-section h2 { padding: 0 1rem; color: var(--muted); }
+    #checked-section li { border: none; }
+    #checked-section .item-text {
+      min-height: 48px;
+      font-size: 1.1rem;
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    #checked-section .check { height: 48px; }
+    .empty {
+      margin: 3rem auto;
+      max-width: 16rem;
+      text-align: center;
+      font-size: 1.2rem;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
+    #add-form {
       position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
+      inset: auto 0 0;
       display: flex;
       justify-content: center;
       gap: 0.6rem;
-      padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
-      background: var(--bg);
+      padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+      background: var(--card);
       border-top: 1px solid var(--line);
     }
-    form input {
+    #item-input {
       flex: 1;
-      max-width: 320px;
-      font-family: inherit;
-      font-size: 1rem;
-      padding: 0.65rem 1rem;
-      border: 1.5px solid var(--line);
-      border-radius: 999px;
-      background: transparent;
+      min-width: 0;
+      max-width: 380px;
+    }
+    #item-input, #edit-name, #edit-aisle {
+      height: 52px;
+      padding: 0 1rem;
+      font-size: 1.1rem;
+      border: 2px solid transparent;
+      border-radius: 12px;
+      background: var(--field);
+    }
+    #item-input:focus, #edit-name:focus, #edit-aisle:focus {
+      outline: none;
+      border-color: var(--moss);
+    }
+    ::placeholder { color: var(--muted); opacity: 1; }
+    .primary {
+      min-height: 52px;
+      padding: 0 1.5rem;
+      border: none;
+      border-radius: 12px;
+      background: var(--moss);
+      color: #FFFFFF;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    dialog {
+      width: min(calc(100% - 2rem), 420px);
+      padding: 1.25rem;
+      border: none;
+      border-radius: 18px;
+      background: var(--card);
       color: var(--ink);
     }
-    form input:focus {
-      outline: none;
-      border-color: var(--green);
+    #menu {
+      width: 230px;
+      margin: calc(4.25rem + env(safe-area-inset-top)) max(0.75rem, calc(50% - 248px)) auto auto;
+      padding: 0.4rem 0;
+      border-radius: 14px;
     }
-    form input::placeholder { color: var(--muted); }
-    form button {
-      font-family: inherit;
-      font-size: 0.95rem;
-      font-weight: 600;
-      padding: 0.65rem 1.4rem;
+    #menu button {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      padding: 0 1.25rem;
       border: none;
-      border-radius: 999px;
-      background: var(--green);
-      color: var(--on-green);
-      cursor: pointer;
+      background: none;
+      text-align: left;
+      font-size: 1.1rem;
     }
-    form button:hover { filter: brightness(1.08); }
-    :focus-visible {
-      outline: 2px solid var(--green);
-      outline-offset: 2px;
+    #menu button:focus-visible { outline-offset: -4px; }
+    #clear-btn { color: var(--error); }
+    dialog::backdrop { background: rgba(10, 25, 28, 0.6); }
+    #edit-form { display: grid; gap: 1rem; }
+    #edit-form label { display: grid; gap: 0.35rem; color: var(--muted); }
+    #edit-form input, #edit-form select { width: 100%; color: var(--ink); }
+    .dialog-buttons { display: flex; gap: 0.25rem; }
+    .plain {
+      min-height: 52px;
+      padding: 0 0.75rem;
+      border: none;
+      background: none;
     }
+    #remove-btn { margin-right: auto; padding-left: 0; color: var(--error); }
+
     @media (prefers-reduced-motion: reduce) {
-      * { transition: none !important; }
+      * { animation: none !important; }
+    }
+
+    /* Paper version: only what's left to get, in two columns. */
+    @media print {
+      @page { margin: 1.5cm; }
+      :root { color-scheme: light; --card: #FFFFFF; --ink: #000000; --lift: 0%; --shade: 0%; --tint: 0%; }
+      body { background: none; color: #000000; }
+      header { background: none; color: #000000; padding: 0 0 0.4cm; border-bottom: 2pt solid #000000; }
+      .header-inner, main { max-width: none; }
+      .header-inner { display: block; min-height: 0; }
+      h1 { font-size: 24pt; }
+      #print-date { display: block; margin: 0; font-size: 12pt; }
+      .icon-btn, .toolbar, #print-btn, #status, #add-form, #checked-section, dialog { display: none !important; }
+      main { padding: 0.5cm 0 0; }
+      #list { columns: 2; column-gap: 1cm; }
+      .aisle { margin: 0 0 0.5cm; border-radius: 0; overflow: visible; break-inside: avoid; }
+      .aisle h2 { padding: 0 0 0.1cm; background: none; font-size: 13pt; break-after: avoid; }
+      .aisle h2 svg { width: 14pt; height: 14pt; }
+      li, li + li { padding: 0; border: none; break-inside: avoid; }
+      .check { width: 0.8cm; height: 0.75cm; place-items: center start; }
+      .box { width: 0.42cm; height: 0.42cm; border: 1pt solid #000000; border-radius: 2pt; }
+      .item-text { min-height: 0; padding: 0.1cm 0; font-size: 13pt; color: #000000; }
     }
   </style>
 </head>
 <body>
+  <header>
+    <div class="header-inner">
+      <a id="back-link" class="icon-btn" href="#week" aria-label="Back to the list" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <h1 id="title">Ad and Anya’s Grocery List</h1>
+      <p id="print-date"></p>
+      <button id="menu-btn" class="icon-btn" type="button" aria-label="Menu" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    </div>
+  </header>
   <main>
-    <header>
-      <div>
-        <h1>Groceries</h1>
+    <p id="status" role="status"></p>
+    <div id="week-view">
+      <div class="toolbar">
         <p id="count"></p>
+        <button id="add-staples-btn" type="button" hidden></button>
       </div>
-      <button id="clear-btn" type="button" hidden>Clear all</button>
-    </header>
-    <p id="status"></p>
-    <ul id="list"></ul>
-    <section id="checked-section" hidden>
-      <h2>In the cart</h2>
-      <ul id="checked-list"></ul>
-    </section>
-    <form id="add-form">
-      <input id="item-input" type="text" placeholder="Add an item…" autocomplete="off" enterkeyhint="done">
-      <button type="submit">Add</button>
-    </form>
+      <div id="list"></div>
+      <button id="print-btn" type="button" hidden>Print list</button>
+      <section id="checked-section" hidden>
+        <h2>In the cart</h2>
+        <ul id="checked-list"></ul>
+      </section>
+    </div>
+    <div id="staples-view" hidden>
+      <div id="staples-list"></div>
+    </div>
   </main>
+  <form id="add-form">
+    <input id="item-input" type="text" aria-label="Add an item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done">
+    <button class="primary" type="submit">Add</button>
+  </form>
+  <dialog id="menu" aria-label="Menu">
+    <button id="staples-btn" type="button">Staples</button>
+    <button id="clear-btn" type="button">Clear all</button>
+  </dialog>
+  <dialog id="edit-dialog" aria-label="Edit item">
+    <form id="edit-form">
+      <label>Item <input id="edit-name" type="text" autocomplete="off" required></label>
+      <label>Section <select id="edit-aisle"></select></label>
+      <div class="dialog-buttons">
+        <button id="remove-btn" class="plain" type="button">Remove</button>
+        <button id="cancel-btn" class="plain" type="button">Cancel</button>
+        <button class="primary" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

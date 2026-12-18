@@ -12,7 +12,7 @@ import (
 
 func openTestStore(t *testing.T, dir string) *Store {
 	t.Helper()
-	s, err := OpenStore(dir)
+	s, err := OpenStore(dir, itemsFile)
 	if err != nil {
 		t.Fatalf("OpenStore: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestItemsSurviveRestart(t *testing.T) {
 	mustAdd(t, s, "milk", "bread", "eggs")
 	items := s.List()
 	name, checked := "oat milk", true
-	if err := s.Update(items[0].ID, &name, &checked); err != nil {
+	if err := s.Update(items[0].ID, ItemUpdate{Name: &name, Checked: &checked}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete(items[1].ID); err != nil {
@@ -63,11 +63,11 @@ func TestItemsSurviveRestart(t *testing.T) {
 
 func TestDamagedFileIsNotOverwritten(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, dataFileName)
+	path := filepath.Join(dir, itemsFile)
 	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenStore(dir); err == nil {
+	if _, err := OpenStore(dir, itemsFile); err == nil {
 		t.Error("OpenStore succeeded on a damaged file")
 	}
 	if got, _ := os.ReadFile(path); string(got) != "not json" {
@@ -78,7 +78,7 @@ func TestDamagedFileIsNotOverwritten(t *testing.T) {
 func TestItemsWithoutIDsGetThem(t *testing.T) {
 	dir := t.TempDir()
 	old := `[{"item":"milk","checked":true},{"item":"eggs","checked":false}]`
-	if err := os.WriteFile(filepath.Join(dir, dataFileName), []byte(old), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, itemsFile), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	items := openTestStore(t, dir).List()
@@ -94,10 +94,10 @@ func TestFailedSaveKeepsList(t *testing.T) {
 	s := openTestStore(t, t.TempDir())
 	mustAdd(t, s, "milk")
 	before := s.List()
-	s.path = filepath.Join(t.TempDir(), "missing", dataFileName)
+	s.path = filepath.Join(t.TempDir(), "missing", itemsFile)
 
 	checked := true
-	if err := s.Update(before[0].ID, nil, &checked); err == nil {
+	if err := s.Update(before[0].ID, ItemUpdate{Checked: &checked}); err == nil {
 		t.Error("Update succeeded without saving")
 	}
 	if got := s.List(); !reflect.DeepEqual(got, before) {
@@ -125,7 +125,7 @@ func TestConcurrentChangesHitTheRightItems(t *testing.T) {
 				err = s.Delete(id)
 			} else {
 				checked := true
-				err = s.Update(id, nil, &checked)
+				err = s.Update(id, ItemUpdate{Checked: &checked})
 			}
 			if err != nil {
 				t.Errorf("item %d: %v", i, err)

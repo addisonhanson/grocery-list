@@ -1,4 +1,4 @@
-.PHONY: build frontend backend run clean
+.PHONY: test build frontend backend run clean
 
 build: frontend backend
 
@@ -8,8 +8,12 @@ frontend:
 backend:
 	go build -o grocery-list .
 
+test: build
+	go test ./...
+	cd web && npm test
+
 run: build
 	./grocery-list
 
 clean:
-	rm -f grocery-list web/public/app.js
+	rm -f grocery-list web/public/*.js

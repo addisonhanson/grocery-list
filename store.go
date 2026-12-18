@@ -9,15 +9,30 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
-const dataFileName = "items.json"
+// The two saved lists, each in its own file in the data folder.
+const (
+	itemsFile   = "items.json"
+	staplesFile = "staples.json"
+)
 
 type Item struct {
 	ID      string `json:"id"`
 	Name    string `json:"item"`
 	Checked bool   `json:"checked"`
+	// Aisle is the store section someone picked by hand. When it's empty the
+	// front end guesses one from the name.
+	Aisle string `json:"aisle,omitempty"`
+}
+
+// ItemUpdate holds the fields to change; nil ones are left alone.
+type ItemUpdate struct {
+	Name    *string `json:"item"`
+	Checked *bool   `json:"checked"`
+	Aisle   *string `json:"aisle"`
 }
 
 var errItemNotFound = errors.New("item not found")
@@ -32,21 +47,22 @@ func newID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// Store is the grocery list, saved to a JSON file on every change.
+// Store is a list of items (this week's list, or the staples), saved to a JSON
+// file on every change.
 type Store struct {
 	mu    sync.Mutex
 	path  string
 	items []Item
 }
 
-// OpenStore loads the list saved in dir, creating dir if needed. A missing
+// OpenStore loads the list saved as file in dir, creating dir if needed. A missing
 // data file means an empty list; an unreadable one is an error, so that a
 // damaged file is never silently overwritten.
-func OpenStore(dir string) (*Store, error) {
+func OpenStore(dir, file string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create data folder: %w", err)
 	}
-	s := &Store{path: filepath.Join(dir, dataFileName), items: []Item{}}
+	s := &Store{path: filepath.Join(dir, file), items: []Item{}}
 
 	data, err := os.ReadFile(s.path)
 	switch {
@@ -149,7 +165,42 @@ func (s *Store) Add(name string) error {
 	return s.commit(append(s.copyItems(), Item{ID: id, Name: name}))
 }
 
-func (s *Store) Update(id string, name *string, checked *bool) error {
+// AddStaples makes sure every staple is on the list and still to get: missing
+// ones are added, and ones already in the cart are put back. It's a single
+// change, so two people pressing the button at once don't get duplicates.
+func (s *Store) AddStaples(staples []Item) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items := s.copyItems()
+	byName := make(map[string]int, len(items))
+	for i, item := range items {
+		key := nameKey(item.Name)
+		if j, ok := byName[key]; !ok || items[j].Checked {
+			byName[key] = i
+		}
+	}
+	for _, staple := range staples {
+		key := nameKey(staple.Name)
+		if i, ok := byName[key]; ok {
+			items[i].Checked = false
+			continue
+		}
+		id, err := newID()
+		if err != nil {
+			return err
+		}
+		byName[key] = len(items)
+		items = append(items, Item{ID: id, Name: staple.Name, Aisle: staple.Aisle})
+	}
+	return s.commit(items)
+}
+
+// nameKey is the form of a name used to tell whether two items are the same.
+func nameKey(name string) string {
+	return strings.ToLower(strings.TrimSpace(name))
+}
+
+func (s *Store) Update(id string, u ItemUpdate) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	index := s.indexOf(id)
@@ -157,11 +208,14 @@ func (s *Store) Update(id string, name *string, checked *bool) error {
 		return errItemNotFound
 	}
 	items := s.copyItems()
-	if name != nil {
-		items[index].Name = *name
+	if u.Name != nil {
+		items[index].Name = *u.Name
 	}
-	if checked != nil {
-		items[index].Checked = *checked
+	if u.Checked != nil {
+		items[index].Checked = *u.Checked
+	}
+	if u.Aisle != nil {
+		items[index].Aisle = *u.Aisle
 	}
 	return s.commit(items)
 }
