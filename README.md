@@ -8,7 +8,7 @@ computer on the home network during the week, then check them off at the store.
 ```
 main.go        server setup and routes
 handlers.go    HTTP handlers
-store.go       in-memory grocery list (mutex-guarded)
+store.go       grocery list, saved to disk (mutex-guarded)
 web/src/       TypeScript frontend source
 web/public/    static files served at / (index.html + compiled app.js)
 ```
@@ -61,4 +61,7 @@ WantedBy=multi-user.target
 
 Then `sudo systemctl enable --now grocery-list`.
 
-**Note:** the list currently lives in memory, so a server restart clears it.
+## Saved data
+
+The list is saved to `items.json` in the folder named by the `DATA_DIR`
+environment variable (default `./data`), so it survives restarts.

@@ -9,3 +9,6 @@ web/public/app.js
 
 # Claude Code settings
 .claude/
+
+# Saved grocery list
+/data/
