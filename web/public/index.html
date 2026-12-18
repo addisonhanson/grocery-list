@@ -299,13 +299,44 @@
     #edit-form { display: grid; gap: 1rem; }
     #edit-form label { display: grid; gap: 0.35rem; color: var(--muted); }
     #edit-form input, #edit-form select { width: 100%; color: var(--ink); }
-    .dialog-buttons { display: flex; gap: 0.25rem; }
+    #paste-form, #review-form { display: grid; gap: 1rem; }
+    #paste-form label { display: grid; gap: 0.35rem; color: var(--muted); }
+    #paste-text {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border: 2px solid transparent;
+      border-radius: 12px;
+      background: var(--field);
+      color: var(--ink);
+      font: inherit;
+      font-size: 1.1rem;
+      line-height: 1.4;
+      resize: vertical;
+    }
+    #paste-text:focus { outline: none; border-color: var(--moss); }
+    #paste-error { margin: 0; color: var(--error); }
+    #paste-error:empty { display: none; }
+    #review-list { max-height: 55vh; overflow-y: auto; }
+    #review-list label {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      min-height: 52px;
+      padding: 0.4rem 0.25rem;
+      font-size: 1.15rem;
+      overflow-wrap: anywhere;
+    }
+    #review-list label + label { border-top: 1px solid var(--line); }
+    #review-list input { flex-shrink: 0; width: 24px; height: 24px; accent-color: var(--moss); }
+    #review-list small { display: block; font-size: 0.9rem; color: var(--muted); }
+    .dialog-buttons { display: flex; justify-content: flex-end; gap: 0.25rem; }
     .plain {
       min-height: 52px;
       padding: 0 0.75rem;
       border: none;
       background: none;
     }
+    .primary:disabled { opacity: 0.5; }
     #remove-btn { margin-right: auto; padding-left: 0; color: var(--error); }
 
     @media (prefers-reduced-motion: reduce) {
@@ -372,7 +403,27 @@
   </form>
   <dialog id="menu" aria-label="Menu">
     <button id="staples-btn" type="button">Staples</button>
+    <button id="paste-btn" type="button">Paste a list</button>
     <button id="clear-btn" type="button">Clear all</button>
+  </dialog>
+  <dialog id="paste-dialog" aria-label="Paste a list">
+    <form id="paste-form">
+      <label>Paste a list or recipe
+        <textarea id="paste-text" rows="9" placeholder="Milk&#10;Eggs&#10;2 cups chopped onions"></textarea>
+      </label>
+      <p id="paste-error" role="alert"></p>
+      <div class="dialog-buttons">
+        <button id="paste-cancel-btn" class="plain" type="button">Cancel</button>
+        <button class="primary" type="submit">Find items</button>
+      </div>
+    </form>
+    <form id="review-form" hidden>
+      <div id="review-list"></div>
+      <div class="dialog-buttons">
+        <button id="review-back-btn" class="plain" type="button">Back</button>
+        <button id="review-add-btn" class="primary" type="submit"></button>
+      </div>
+    </form>
   </dialog>
   <dialog id="edit-dialog" aria-label="Edit item">
     <form id="edit-form">

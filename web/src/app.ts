@@ -1,4 +1,5 @@
 import { AISLES, type Aisle, guessAisle, isAisle } from "./aisles.js";
+import { parseList } from "./parse.js";
 
 interface Item {
   id: string;
@@ -52,6 +53,16 @@ const printDateEl = byId("print-date");
 const addStaplesBtn = byId<HTMLButtonElement>("add-staples-btn");
 const printBtn = byId<HTMLButtonElement>("print-btn");
 const clearBtn = byId<HTMLButtonElement>("clear-btn");
+const pasteBtn = byId<HTMLButtonElement>("paste-btn");
+const pasteDialog = byId<HTMLDialogElement>("paste-dialog");
+const pasteForm = byId<HTMLFormElement>("paste-form");
+const pasteText = byId<HTMLTextAreaElement>("paste-text");
+const pasteError = byId("paste-error");
+const pasteCancelBtn = byId<HTMLButtonElement>("paste-cancel-btn");
+const reviewForm = byId<HTMLFormElement>("review-form");
+const reviewList = byId("review-list");
+const reviewBackBtn = byId<HTMLButtonElement>("review-back-btn");
+const reviewAddBtn = byId<HTMLButtonElement>("review-add-btn");
 const editDialog = byId<HTMLDialogElement>("edit-dialog");
 const editForm = byId<HTMLFormElement>("edit-form");
 const editName = byId<HTMLInputElement>("edit-name");
@@ -68,6 +79,8 @@ const CHECK_PAUSE_MS = 350;
 let drawn = "";
 /** The URL of the item or staple open in the editor. */
 let editing = "";
+/** Names still to get, so pasted lists can skip them. */
+let onList = new Set<string>();
 
 function currentView(): View {
   return location.hash === "#staples" ? "staples" : "week";
@@ -196,8 +209,8 @@ function makeEmpty(message: string): HTMLElement {
   return empty;
 }
 
-function nameKey(item: Item): string {
-  return item.item.trim().toLowerCase();
+function nameKey(name: string): string {
+  return name.trim().toLowerCase();
 }
 
 function render(items: Item[], staples: Item[]): void {
@@ -220,8 +233,10 @@ function render(items: Item[], staples: Item[]): void {
   clearBtn.hidden = items.length === 0;
   printBtn.hidden = active.length === 0;
 
-  const onList = new Set(active.map(nameKey));
-  const missing = new Set(staples.map(nameKey).filter((k) => !onList.has(k)));
+  onList = new Set(active.map((it) => nameKey(it.item)));
+  const missing = new Set(
+    staples.map((it) => nameKey(it.item)).filter((key) => !onList.has(key)),
+  );
   addStaplesBtn.textContent = `+ Add staples (${missing.size})`;
   addStaplesBtn.hidden = missing.size === 0;
 
@@ -299,6 +314,82 @@ clearBtn.addEventListener("click", () => {
   if (confirm("Clear this week's list? Your staples stay saved.")) {
     void change(send("DELETE", "/items"));
   }
+});
+
+function showPasteStep(step: "paste" | "review"): void {
+  pasteForm.hidden = step !== "paste";
+  reviewForm.hidden = step !== "review";
+}
+
+function checkedNames(): string[] {
+  return [...reviewList.querySelectorAll<HTMLInputElement>("input:checked")].map(
+    (box) => box.value,
+  );
+}
+
+function updateReviewCount(): void {
+  const count = checkedNames().length;
+  reviewAddBtn.textContent = count === 1 ? "Add 1 item" : `Add ${count} items`;
+  reviewAddBtn.disabled = count === 0;
+}
+
+pasteBtn.addEventListener("click", () => {
+  menu.close();
+  pasteText.value = "";
+  pasteError.textContent = "";
+  showPasteStep("paste");
+  pasteDialog.showModal();
+});
+
+pasteForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const found = parseList(pasteText.value);
+  if (found.length === 0) {
+    pasteError.textContent = "No items found. Put each item on its own line.";
+    return;
+  }
+  pasteError.textContent = "";
+  reviewList.replaceChildren(
+    ...found.map(({ name, source, likely }) => {
+      const already = onList.has(nameKey(name));
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = name;
+      box.checked = likely && !already;
+
+      const text = document.createElement("span");
+      text.textContent = name;
+      const note = already ? "Already on your list" : source;
+      if (nameKey(note) !== nameKey(name)) {
+        const small = document.createElement("small");
+        small.textContent = note;
+        text.append(small);
+      }
+      const label = document.createElement("label");
+      label.append(box, text);
+      return label;
+    }),
+  );
+  updateReviewCount();
+  showPasteStep("review");
+  reviewList.scrollTop = 0;
+});
+
+reviewList.addEventListener("change", updateReviewCount);
+reviewBackBtn.addEventListener("click", () => showPasteStep("paste"));
+pasteCancelBtn.addEventListener("click", () => pasteDialog.close());
+
+async function addAll(names: string[]): Promise<void> {
+  // One at a time, to keep them in order.
+  for (const item of names) {
+    await send("POST", "/items", { item });
+  }
+}
+
+reviewForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  pasteDialog.close();
+  void change(addAll(checkedNames()));
 });
 
 editForm.addEventListener("submit", (e) => {
